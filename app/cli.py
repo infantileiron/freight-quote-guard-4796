@@ -51,6 +51,10 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "claim":
+        return service.claim(actor, args.reference, args.acceptance)
+    if command == "voucher":
+        return service.voucher(actor, args.reference)
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)

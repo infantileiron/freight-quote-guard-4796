@@ -46,6 +46,8 @@ def query_integer(query, field, default=None, optional=False):
 def dispatch_get(service, actor, path, query):
     if path == "/v1/profile":
         return service.profile()
+    if path == "/v1/voucher":
+        return service.voucher(actor, query.get("reference"))
     if path == "/v1/releases":
         return service.info(actor)
     if path == "/v1/deltas":
@@ -61,6 +63,8 @@ def dispatch_get(service, actor, path, query):
 def dispatch_post(service, actor, path, payload, key):
     if path == "/v1/search":
         return service.search(actor, payload.get("query"), payload.get("observe", False))
+    if path == "/v1/voucher":
+        return service.claim(actor, payload.get("reference"), payload.get("acceptance"))
     if path == "/v1/preview":
         return service.preview(actor, payload)
     if path == "/v1/feedback":

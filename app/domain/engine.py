@@ -1,4 +1,15 @@
-from .finance import account, bucket, choose_experiment, number, subtotal
+from .finance import account, assigned, choose_experiment, number, subtotal
+
+TERMS = ("base", "service", "insurance")
+
+
+def window_quote(row, experiment, view, policy):
+    terms = {key: row[key] for key in TERMS} if view == "itemized" else None
+    return {"id": row["id"], "quote_revision": row["revision"], "amount": subtotal(row),
+            "currency": policy["currency"], "expires": row["expires"], "layout": view,
+            "components": terms, "window": experiment["id"] if experiment else None,
+            "window_revision": experiment["revision"] if experiment else None,
+            "signable": list(TERMS) if view == "itemized" else []}
 
 
 def evaluate(query, records, policy, context):
@@ -12,10 +23,9 @@ def evaluate(query, records, policy, context):
     text = query.get("text", "")
     if not isinstance(text, str) or len(text) > 160:
         raise ValueError("short freight lane description required")
-    experiment, cause = choose_experiment(records, channel, cohort, now)
+    experiment, cause = choose_experiment(records, channel, cohort, now, member)
     if experiment and cause is None:
-        assigned = bucket(experiment["id"], member, channel) < number(experiment.get("rollout"), "rollout", maximum=10000)
-        cause = None if assigned else "control_bucket"
+        cause = None if assigned(experiment, member, channel) else "control_bucket"
     view = "itemized" if cause is None else "summary"
     breakdown = query.get("require_breakdown", False)
     if type(breakdown) is not bool:
@@ -29,10 +39,7 @@ def evaluate(query, records, policy, context):
         try:
             if now >= number(row.get("expires"), "quote expiry") or not set(text.casefold().split()) <= set(row["title"].casefold().split()):
                 continue
-            amount = subtotal(row)
-            terms = {key: row[key] for key in ("base", "service", "insurance")} if view == "itemized" else None
-            items.append({"id": row["id"], "quote_revision": row["revision"], "amount": amount,
-                          "currency": policy["currency"], "expires": row["expires"], "layout": view, "components": terms})
+            items.append(window_quote(row, experiment, view, policy))
         except (ValueError, KeyError, AttributeError):
             corrupt += 1
     items.sort(key=lambda item: (item["amount"], -item["expires"], item["id"]))

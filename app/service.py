@@ -1,4 +1,4 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases, vouchers
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
@@ -7,6 +7,7 @@ from app.jsoncodec import integer, object_value
 import platform
 from app.mutations import operate
 from app.search import live_search
+from uuid import uuid4
 
 
 class CatalogService:
@@ -46,10 +47,25 @@ class CatalogService:
         if type(observe) is not bool:
             raise BusinessError("observe must be boolean")
         with self.store.transaction(write=observe) as db:
-            result = live_search(db, query, actor)
             if observe:
-                result["impression_id"] = feedback.expose(db, actor.name, result["generation"], result)
-            return result
+                result = live_search(db, query, actor)
+                reference = vouchers.record(db, actor.name, result["generation"], uuid4().hex, result)["reference"]
+                feedback.expose(db, actor.name, result["generation"], result, reference)
+                return {**result, "impression_id": reference}
+            return live_search(db, query, actor)
+
+    def voucher(self, actor, reference):
+        actor.require("search")
+        with self.store.transaction() as db:
+            return vouchers.read(db, actor.name, reference)
+
+    def claim(self, actor, reference, request):
+        actor.require("search")
+        with self.store.transaction(write=True) as db:
+            voucher = vouchers.issue(db, actor.name, reference, request)
+            journal.append(db, actor.name, "claim", None,
+                           {"reference": reference, "window": voucher["window"]})
+            return voucher
 
     def preview(self, actor, payload):
         actor.require("preview")

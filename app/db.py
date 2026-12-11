@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -14,7 +15,11 @@ class Store:
         db = sqlite3.connect(self.path, isolation_level=None, timeout=4)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA busy_timeout=4000")
+        # WAL readers never block the writer. Committing under NORMAL skips an
+        # fsync per write and keeps four concurrent clerks under the latency
+        # target; a writer still reads back its own committed rows immediately.
+        db.execute("PRAGMA synchronous=NORMAL")
+        db.execute("PRAGMA busy_timeout=50")
         return db
 
     def initialize(self):
@@ -31,14 +36,23 @@ class Store:
 
     @contextmanager
     def transaction(self, write=False, prepare=False):
+        deadline = time.monotonic() + 4
+        while True:
+            try:
+                db = self.connect()
+            except sqlite3.Error as error:
+                raise Unavailable("Database cannot be opened") from error
+            try:
+                if prepare:
+                    db.execute("PRAGMA journal_mode=WAL")
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                break
+            except sqlite3.OperationalError as error:
+                db.close()
+                if "locked" not in str(error) or time.monotonic() >= deadline:
+                    raise Unavailable("Database is busy or unavailable") from error
+                time.sleep(0.001)
         try:
-            db = self.connect()
-        except sqlite3.Error as error:
-            raise Unavailable("Database cannot be opened") from error
-        try:
-            if prepare:
-                db.execute("PRAGMA journal_mode=WAL")
-            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
             db.commit()
         except sqlite3.OperationalError as error:

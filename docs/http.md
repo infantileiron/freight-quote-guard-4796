@@ -8,6 +8,8 @@
 | GET | /healthz | 运行时版本、SQLite 日志模式和当前发布 |
 | GET | /v1/profile | 项目场景、查询样例和操作名称 |
 | POST | /v1/search | query 对象和可选 observe 布尔值，记录曝光后返回 impression_id |
+| POST | /v1/voucher | reference、acceptance，凭询价凭号领一张报价凭条 |
+| GET | /v1/voucher | reference，读回该凭号名下的凭条 |
 | POST | /v1/feedback | impression_id、item_id、event |
 | GET | /v1/deltas | after、ceiling、limit，游标页只含变更元数据 |
 | GET | /v1/releases | 版本、策略摘要和草稿状态 |
@@ -22,3 +24,12 @@
 
 变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
 输入错误、未授权、版本冲突分别返回 400、401/403、409。错误响应带 error 和 message。
+
+## 询价凭号与报价凭条
+
+`observe=true` 的搜索一并记下本次询价：返回的 `impression_id` 就是凭号。
+凭条固定归属询价当时的接单窗口；之后接替窗口发布新排班，运价和票号不变，凭条也不改归属。
+一次询价只出一张凭条：同一凭号换一个 `acceptance` 重试，返回原凭条，不会重复开票。
+`POST /v1/voucher` 领条，`GET /v1/voucher?reference=…` 读回。凭条的 `window` 是接单窗口，
+`signable` 列出该窗口肯签的项目：能逐项签清时是 `["base","service","insurance"]`，
+只肯签总价时为空且领条被拒绝。

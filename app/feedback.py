@@ -7,8 +7,8 @@ from app.jsoncodec import dump, load, text
 EVENTS = {"opened", "selected", "completed", "rejected"}
 
 
-def expose(db, actor, generation, result):
-    impression = uuid4().hex
+def expose(db, actor, generation, result, impression=None):
+    impression = impression or uuid4().hex
     ids = list(dict.fromkeys(item["id"] for item in result["items"]))
     db.execute("INSERT INTO impressions(id,actor,generation,ids) VALUES (?,?,?,?)",
                (impression, actor, generation, dump(ids)))
