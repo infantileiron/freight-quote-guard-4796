@@ -1,0 +1,12 @@
+{
+  "command": "confirm_charged_total",
+  "payload": {
+    "id": "FD-630",
+    "account": "west-mill",
+    "channel": "account-web",
+    "quote_revision": 1,
+    "amount": 5400,
+    "minute": 39
+  },
+  "expected_generation": 1
+}
